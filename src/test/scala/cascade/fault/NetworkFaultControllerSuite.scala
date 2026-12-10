@@ -3,7 +3,8 @@ package cascade.fault
 import cascade.cluster.{ClusterNode, PeerTransport}
 import cascade.protocol.ByteCursor
 import java.net.SocketTimeoutException
-import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
+import java.util.concurrent.{ConcurrentLinkedQueue, CountDownLatch, Executors, TimeUnit}
+import scala.jdk.CollectionConverters.*
 import munit.FunSuite
 
 final class NetworkFaultControllerSuite extends FunSuite:
@@ -123,4 +124,75 @@ final class NetworkFaultControllerSuite extends FunSuite:
     intercept[SocketTimeoutException](faults.beforeCall(PeerCall(1, 2, -101, Vector.empty)))
     assertEquals(entered.getCount, 0L)
     faults.heal()
+  }
+
+  test("deterministic latency bandwidth and nth-call loss expose exact metrics") {
+    val faults = NetworkFaultController()
+    faults.impair(NetworkImpairment(
+      FaultSelector(1, 2, Some((-101).toShort)),
+      latencyMillis = 10L,
+      bandwidthBytesPerSecond = 10000L,
+      dropEvery = 3
+    ))
+    val call = PeerCall(1, 2, -101, Vector.fill(100)(1.toByte))
+
+    val started = System.nanoTime()
+    faults.beforeCall(call)
+    val elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
+    assert(elapsedMillis >= 15L, s"expected injected delay, observed ${elapsedMillis}ms")
+    faults.beforeCall(call)
+    intercept[SocketTimeoutException](faults.beforeCall(call))
+
+    assertEquals(
+      faults.impairmentSnapshots,
+      Vector(NetworkImpairmentSnapshot(3L, 1L, 2L, 0L, 0))
+    )
+    faults.heal()
+  }
+
+  test("paired calls are reordered by releasing the first only after the second response") {
+    val faults = NetworkFaultController()
+    faults.impair(NetworkImpairment(FaultSelector(1, 2), reorderPairs = true, reorderTimeoutMillis = 5000L))
+    val order = ConcurrentLinkedQueue[Int]()
+    val delegate = new PeerTransport:
+      override def call(node: ClusterNode, apiKey: Short, payload: Array[Byte], timeoutMillis: Int): ByteCursor =
+        order.add(payload.head.toInt)
+        ByteCursor(Array(payload.head))
+      override def close(): Unit = ()
+    val transport = FaultInjectingPeerTransport(1, faults, delegate)
+    val target = ClusterNode(2, "127.0.0.1", 9093)
+    val executor = Executors.newFixedThreadPool(2)
+    try
+      val first = executor.submit[Unit](() => { transport.call(target, -101, Array[Byte](1), 5000); () })
+      val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5L)
+      while faults.impairmentSnapshots.headOption.forall(_.pendingReorders == 0) && System.nanoTime() < deadline do
+        Thread.sleep(1L)
+      assertEquals(faults.impairmentSnapshots.head.pendingReorders, 1)
+      val second = executor.submit[Unit](() => { transport.call(target, -101, Array[Byte](2), 5000); () })
+      second.get(5L, TimeUnit.SECONDS)
+      first.get(5L, TimeUnit.SECONDS)
+      assertEquals(order.iterator().asScala.toVector, Vector(2, 1))
+      assertEquals(faults.impairmentSnapshots.head.reorderedPairs, 1L)
+    finally
+      faults.heal()
+      executor.shutdownNow(): Unit
+      executor.awaitTermination(5L, TimeUnit.SECONDS): Unit
+  }
+
+  test("healing releases a call waiting for a reorder partner") {
+    val faults = NetworkFaultController()
+    faults.impair(NetworkImpairment(FaultSelector(1, 2), reorderPairs = true, reorderTimeoutMillis = 5000L))
+    val executor = Executors.newSingleThreadExecutor()
+    try
+      val waiting = executor.submit[Unit](() => faults.beforeCall(PeerCall(1, 2, -101, Vector.empty)))
+      val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5L)
+      while faults.impairmentSnapshots.headOption.forall(_.pendingReorders == 0) && System.nanoTime() < deadline do
+        Thread.sleep(1L)
+      faults.heal()
+      waiting.get(5L, TimeUnit.SECONDS)
+      assertEquals(faults.impairmentSnapshots, Vector.empty)
+    finally
+      faults.heal()
+      executor.shutdownNow(): Unit
+      executor.awaitTermination(5L, TimeUnit.SECONDS): Unit
   }
