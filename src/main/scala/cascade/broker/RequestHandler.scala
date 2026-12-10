@@ -80,6 +80,7 @@ final class RequestHandler(
       ApiKey.AlterPartitionReassignments -> ((_, body, _) => alterPartitionReassignments(body)),
       ApiKey.ListPartitionReassignments -> ((_, body, _) => listPartitionReassignments(body)),
       ApiKey.DescribeQuorum -> ((header, body, _) => describeQuorum(header.apiVersion, body)),
+      ApiKey.DescribeCluster -> ((header, body, session) => describeCluster(header.apiVersion, body, session)),
       ApiKey.AddRaftVoter -> ((header, body, _) => addRaftVoter(header.apiVersion, body)),
       ApiKey.RemoveRaftVoter -> ((_, body, _) => removeRaftVoter(body))
     )),
@@ -1572,6 +1573,63 @@ final class RequestHandler(
     writer.writeEmptyTaggedFields()
     Some(writer.result())
 
+  private def describeCluster(
+      version: Short,
+      cursor: ByteCursor,
+      session: ConnectionSession
+  ): Option[Array[Byte]] =
+    val includeAuthorizedOperations = cursor.readBoolean()
+    val endpointType = if version >= 1 then cursor.readByte() else 1.toByte
+    val includeFencedBrokers = version >= 2 && cursor.readBoolean()
+    cursor.skipTaggedFields()
+    cursor.ensureFullyRead()
+
+    val error = endpointType.toInt match
+      case 1 => Errors.None
+      case 2 => Errors.MismatchedEndpointType
+      case _ => Errors.UnsupportedEndpointType
+    val unavailable = clusterManager.unavailableBrokerIds
+    val brokers =
+      if error != Errors.None then Vector.empty
+      else clusterManager.clusterNodes.map(config.clientNode).filter(node => includeFencedBrokers || !unavailable(node.id))
+    val authorizedOperations =
+      if includeAuthorizedOperations && error == Errors.None then clusterAuthorizedOperations(session)
+      else Int.MinValue
+
+    val writer = ByteWriter()
+      .writeInt(0)
+      .writeShort(error)
+      .writeCompactNullableString(
+        if error == Errors.None then None
+        else Some(if error == Errors.MismatchedEndpointType then "Cascade exposes broker endpoints through DescribeCluster" else "unsupported endpoint type")
+      )
+    if version >= 1 then writer.writeByte(endpointType)
+    writer.writeCompactString("cascade-cluster")
+    writer.writeInt(if error == Errors.None then clusterManager.controllerId else -1)
+    writer.writeCompactArray(brokers) { node =>
+      writer.writeInt(node.id)
+      writer.writeCompactString(node.host)
+      writer.writeInt(node.port)
+      writer.writeCompactNullableString(None)
+      if version >= 2 then writer.writeBoolean(unavailable(node.id))
+      writer.writeEmptyTaggedFields(): Unit
+    }
+    writer.writeInt(authorizedOperations)
+    writer.writeEmptyTaggedFields()
+    Some(writer.result())
+
+  private def clusterAuthorizedOperations(session: ConnectionSession): Int =
+    Vector(
+      AclOperation.Create,
+      AclOperation.Alter,
+      AclOperation.Describe,
+      AclOperation.ClusterAction,
+      AclOperation.IdempotentWrite
+    ).foldLeft(0) { (mask, operation) =>
+      if isAuthorized(session, operation, ResourceType.Cluster, "cascade") then mask | (1 << operationCode(operation))
+      else mask
+    }
+
   private def writeReplicaStates(
       writer: ByteWriter,
       voters: Vector[QuorumVoter],
@@ -2199,7 +2257,7 @@ final class RequestHandler(
         requireAuthorized(session, AclOperation.Read, ResourceType.Group, groupId)
       case ApiKey.AlterPartitionReassignments | ApiKey.AddRaftVoter | ApiKey.RemoveRaftVoter =>
         requireAuthorized(session, AclOperation.Alter, ResourceType.Cluster, "cascade")
-      case ApiKey.ListPartitionReassignments | ApiKey.DescribeQuorum =>
+      case ApiKey.ListPartitionReassignments | ApiKey.DescribeQuorum | ApiKey.DescribeCluster =>
         requireAuthorized(session, AclOperation.Describe, ResourceType.Cluster, "cascade")
       case ApiKey.DescribeConfigs =>
         cursor.readArray {

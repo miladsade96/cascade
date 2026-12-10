@@ -33,6 +33,7 @@ object ApiKey:
   val AlterPartitionReassignments: Short = 45
   val ListPartitionReassignments: Short = 46
   val DescribeQuorum: Short = 55
+  val DescribeCluster: Short = 60
   val DescribeProducers: Short = 61
   val DescribeTransactions: Short = 65
   val ListTransactions: Short = 66
@@ -107,6 +108,8 @@ object Errors:
   val UnreleasedInstanceId: Short = 111
   val UnsupportedAssignor: Short = 112
   val StaleMemberEpoch: Short = 113
+  val MismatchedEndpointType: Short = 114
+  val UnsupportedEndpointType: Short = 115
   val TransactionAbortable: Short = 120
 
 final case class ApiVersion(apiKey: Short, minVersion: Short, maxVersion: Short)
@@ -145,6 +148,7 @@ object Compatibility:
     ApiVersion(ApiKey.AlterPartitionReassignments, 0, 0),
     ApiVersion(ApiKey.ListPartitionReassignments, 0, 0),
     ApiVersion(ApiKey.DescribeQuorum, 0, 2),
+    ApiVersion(ApiKey.DescribeCluster, 0, 2),
     ApiVersion(ApiKey.DescribeProducers, 0, 0),
     ApiVersion(ApiKey.DescribeTransactions, 0, 0),
     ApiVersion(ApiKey.ListTransactions, 0, 2),
@@ -171,7 +175,7 @@ object Compatibility:
       (apiKey == ApiKey.AddPartitionsToTxn && version >= 3) ||
       ((apiKey == ApiKey.AddOffsetsToTxn || apiKey == ApiKey.EndTxn || apiKey == ApiKey.TxnOffsetCommit) && version >= 3) ||
       apiKey == ApiKey.AlterPartitionReassignments || apiKey == ApiKey.ListPartitionReassignments ||
-      apiKey == ApiKey.DescribeQuorum || apiKey == ApiKey.ConsumerGroupHeartbeat ||
+      apiKey == ApiKey.DescribeQuorum || apiKey == ApiKey.DescribeCluster || apiKey == ApiKey.ConsumerGroupHeartbeat ||
       apiKey == ApiKey.ConsumerGroupDescribe ||
       apiKey == ApiKey.DescribeProducers || apiKey == ApiKey.DescribeTransactions || apiKey == ApiKey.ListTransactions ||
       apiKey == ApiKey.AddRaftVoter || apiKey == ApiKey.RemoveRaftVoter
@@ -189,7 +193,7 @@ object Compatibility:
       (apiKey == ApiKey.AddPartitionsToTxn && version >= 3) ||
       ((apiKey == ApiKey.AddOffsetsToTxn || apiKey == ApiKey.EndTxn || apiKey == ApiKey.TxnOffsetCommit) && version >= 3) ||
       apiKey == ApiKey.AlterPartitionReassignments || apiKey == ApiKey.ListPartitionReassignments ||
-      apiKey == ApiKey.DescribeQuorum || apiKey == ApiKey.ConsumerGroupHeartbeat ||
+      apiKey == ApiKey.DescribeQuorum || apiKey == ApiKey.DescribeCluster || apiKey == ApiKey.ConsumerGroupHeartbeat ||
       apiKey == ApiKey.ConsumerGroupDescribe ||
       apiKey == ApiKey.DescribeProducers || apiKey == ApiKey.DescribeTransactions || apiKey == ApiKey.ListTransactions ||
       apiKey == ApiKey.AddRaftVoter || apiKey == ApiKey.RemoveRaftVoter

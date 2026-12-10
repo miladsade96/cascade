@@ -266,6 +266,9 @@ final class ClusterManager(config: BrokerConfig, registry: TopicRegistry, localN
 
   def metadataVersion: Long = current.version
 
+  /** Broker availability remains readable while controller election is in progress. */
+  def unavailableBrokerIds: Set[Int] = synchronized(current.unavailableBrokerIds)
+
   def clusterSnapshotPosition: ClusterSnapshotPosition = synchronized {
     val image = current
     ClusterSnapshotPosition(

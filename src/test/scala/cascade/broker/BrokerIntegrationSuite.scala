@@ -948,6 +948,74 @@ final class BrokerIntegrationSuite extends FunSuite:
     }
   }
 
+  test("serves DescribeCluster v2 with exact flexible schema and broker endpoint") {
+    withBroker { broker =>
+      val socket = Socket("127.0.0.1", broker.boundPort)
+      try
+        val input = DataInputStream(BufferedInputStream(socket.getInputStream))
+        val output = DataOutputStream(BufferedOutputStream(socket.getOutputStream))
+        val describe = requestHeader(ApiKey.DescribeCluster, 2, 43, flexible = true)
+          .writeBoolean(true)
+          .writeByte(1)
+          .writeBoolean(true)
+          .writeEmptyTaggedFields()
+
+        val response = request(output, input, describe.result())
+        assertEquals(response.readInt(), 43)
+        response.skipTaggedFields()
+        assertEquals(response.readInt(), 0)
+        assertEquals(response.readShort(), Errors.None)
+        assertEquals(response.readCompactNullableString(), None)
+        assertEquals(response.readByte(), 1.toByte)
+        assertEquals(response.readCompactString(), "cascade-cluster")
+        assertEquals(response.readInt(), 1)
+        val brokers = response.readCompactArray {
+          val id = response.readInt()
+          val host = response.readCompactString()
+          val port = response.readInt()
+          val rack = response.readCompactNullableString()
+          val fenced = response.readBoolean()
+          response.skipTaggedFields()
+          (id, host, port, rack, fenced)
+        }
+        assertEquals(brokers, Vector((1, "127.0.0.1", broker.boundPort, None, false)))
+        assertEquals(response.readInt(), 5024)
+        response.skipTaggedFields()
+        response.ensureFullyRead()
+      finally socket.close()
+    }
+  }
+
+  test("DescribeCluster rejects controller and unknown endpoint types explicitly") {
+    withBroker { broker =>
+      val socket = Socket("127.0.0.1", broker.boundPort)
+      try
+        val input = DataInputStream(BufferedInputStream(socket.getInputStream))
+        val output = DataOutputStream(BufferedOutputStream(socket.getOutputStream))
+        Vector(2.toByte -> Errors.MismatchedEndpointType, 9.toByte -> Errors.UnsupportedEndpointType).zipWithIndex.foreach {
+          case ((endpointType, expectedError), index) =>
+            val requestBody = requestHeader(ApiKey.DescribeCluster, 1, 44 + index, flexible = true)
+              .writeBoolean(false)
+              .writeByte(endpointType)
+              .writeEmptyTaggedFields()
+            val response = request(output, input, requestBody.result())
+            assertEquals(response.readInt(), 44 + index)
+            response.skipTaggedFields()
+            assertEquals(response.readInt(), 0)
+            assertEquals(response.readShort(), expectedError)
+            assert(response.readCompactNullableString().nonEmpty)
+            assertEquals(response.readByte(), endpointType)
+            assertEquals(response.readCompactString(), "cascade-cluster")
+            assertEquals(response.readInt(), -1)
+            assertEquals(response.readCompactArray(response.readInt()), Vector.empty)
+            assertEquals(response.readInt(), Int.MinValue)
+            response.skipTaggedFields()
+            response.ensureFullyRead()
+        }
+      finally socket.close()
+    }
+  }
+
   test("describes non-sensitive broker and topic configuration with Kafka protocol v2") {
     withBroker { broker =>
       val socket = Socket("127.0.0.1", broker.boundPort)
