@@ -4,7 +4,8 @@ import cascade.broker.{BrokerConfig, KafkaBroker}
 import cascade.storage.FlushPolicy
 import com.sun.management.OperatingSystemMXBean
 import java.lang.management.ManagementFactory
-import java.nio.file.{Files, Path}
+import java.nio.charset.StandardCharsets
+import java.nio.file.{Files, Path, StandardCopyOption}
 import java.time.Duration
 import java.util.{Properties, Random}
 import java.util.concurrent.atomic.{AtomicLong, AtomicLongArray, AtomicReference}
@@ -27,6 +28,7 @@ final case class LoadConfig(
     flushPolicy: FlushPolicy = FlushPolicy.Periodic,
     flushIntervalMillis: Long = 1000L,
     flushBytes: Long = 64L * 1024 * 1024,
+    report: Option[Path] = None,
     keepData: Boolean = false
 ):
   require(records > 0, "records must be positive")
@@ -52,6 +54,7 @@ object LoadConfig:
       case "--flush-policy" :: value :: tail => loop(tail, config.copy(flushPolicy = FlushPolicy.parse(value)))
       case "--flush-interval-ms" :: value :: tail => loop(tail, config.copy(flushIntervalMillis = value.toLong))
       case "--flush-bytes" :: value :: tail => loop(tail, config.copy(flushBytes = value.toLong))
+      case "--report" :: value :: tail => loop(tail, config.copy(report = Some(Path.of(value))))
       case "--keep-data" :: tail => loop(tail, config.copy(keepData = true))
       case option :: _ => throw IllegalArgumentException(s"unknown or incomplete option: $option")
     loop(arguments.toList, LoadConfig())
@@ -159,6 +162,20 @@ object LoadTest:
       if consumed.get() != config.records then
         throw IllegalStateException(s"consumer verification failed: expected ${config.records}, got ${consumed.get()}")
       println(f"CONSUME records=${consumed.get()}%d records_per_second=${consumeResult.recordsPerSecond}%.0f mebibytes_per_second=${consumeResult.mebibytesPerSecond}%.1f elapsed_seconds=${consumeResult.elapsedSeconds}%.3f cpu_cores=${consumeResult.cpuCores}%.2f machine_cpu_percent=${consumeResult.machineCpuPercent}%.1f gc_collections=${consumeResult.gcCollections}%d gc_millis=${consumeResult.gcMillis}%d")
+      config.report.foreach(path => writeReport(
+        path,
+        config,
+        produceResult,
+        consumeResult,
+        latency.maxMillis,
+        storedBytes,
+        flush.forces,
+        flush.bytes,
+        flush.nanos,
+        flush.pendingBytes,
+        consumed.get(),
+        heapSampler.peakMebibytes
+      ))
     finally
       println(f"MEMORY peak_heap_mebibytes=${heapSampler.peakMebibytes}%.1f")
       heapSampler.close()
@@ -330,6 +347,52 @@ object LoadTest:
     val paths = Files.walk(root)
     try paths.iterator().asScala.filter(Files.isRegularFile(_)).map(Files.size).sum
     finally paths.close()
+
+  private def writeReport(
+      path: Path,
+      config: LoadConfig,
+      produce: PhaseResult,
+      consume: PhaseResult,
+      acknowledgementMaxMillis: Double,
+      storedBytes: Long,
+      forceOperations: Long,
+      forcedBytes: Long,
+      forceNanos: Long,
+      pendingBytes: Long,
+      consumedRecords: Long,
+      peakHeapMebibytes: Double
+  ): Unit =
+    val absolute = path.toAbsolutePath.normalize()
+    Option(absolute.getParent).foreach(Files.createDirectories(_))
+    val json =
+      s"""{
+         |  "status": "passed",
+         |  "workload": {"records": ${config.records}, "payload_bytes": ${config.payloadBytes}, "partitions": ${config.partitions}, "producers": ${config.producers}, "consumers": ${config.consumers}, "compression": ${jsonString(config.compression)}, "flush_policy": ${jsonString(config.flushPolicy.toString.toLowerCase(java.util.Locale.ROOT))}, "flush_interval_ms": ${config.flushIntervalMillis}, "flush_bytes": ${config.flushBytes}},
+         |  "produce": {"records_per_second": ${produce.recordsPerSecond}, "mebibytes_per_second": ${produce.mebibytesPerSecond}, "elapsed_seconds": ${produce.elapsedSeconds}, "cpu_cores": ${produce.cpuCores}, "machine_cpu_percent": ${produce.machineCpuPercent}, "gc_collections": ${produce.gcCollections}, "gc_millis": ${produce.gcMillis}},
+         |  "consume": {"records": $consumedRecords, "records_per_second": ${consume.recordsPerSecond}, "mebibytes_per_second": ${consume.mebibytesPerSecond}, "elapsed_seconds": ${consume.elapsedSeconds}, "cpu_cores": ${consume.cpuCores}, "machine_cpu_percent": ${consume.machineCpuPercent}, "gc_collections": ${consume.gcCollections}, "gc_millis": ${consume.gcMillis}},
+         |  "acknowledgement_max_ms": $acknowledgementMaxMillis,
+         |  "storage": {"bytes": $storedBytes, "force_operations": $forceOperations, "forced_bytes": $forcedBytes, "force_nanos": $forceNanos, "pending_bytes": $pendingBytes},
+         |  "peak_heap_mebibytes": $peakHeapMebibytes
+         |}
+         |""".stripMargin
+    val temporary = absolute.resolveSibling(s".${absolute.getFileName}.tmp-${ProcessHandle.current().pid()}")
+    Files.writeString(temporary, json, StandardCharsets.UTF_8)
+    try Files.move(temporary, absolute, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING): Unit
+    catch
+      case _: java.nio.file.AtomicMoveNotSupportedException =>
+        Files.move(temporary, absolute, StandardCopyOption.REPLACE_EXISTING): Unit
+
+  private def jsonString(value: String): String =
+    val escaped = value.flatMap {
+      case '"'  => "\\\""
+      case '\\' => "\\\\"
+      case '\n' => "\\n"
+      case '\r' => "\\r"
+      case '\t' => "\\t"
+      case character if character < ' ' => f"\\u${character.toInt}%04x"
+      case character => character.toString
+    }
+    s"\"$escaped\""
 
   private def deleteTree(root: Path): Unit =
     val paths = Files.walk(root)

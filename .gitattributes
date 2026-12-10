@@ -1,0 +1,11 @@
+* text=auto
+
+# These files execute inside Linux containers and must keep a valid shebang.
+sbt text eol=lf
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.go text eol=lf
+go.mod text eol=lf
+go.sum text eol=lf

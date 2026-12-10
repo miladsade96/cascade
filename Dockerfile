@@ -8,7 +8,7 @@ FROM --platform=$BUILDPLATFORM ${JDK_IMAGE} AS application-build
 
 WORKDIR /workspace
 COPY sbt build.sbt VERSION ./
-COPY project/build.properties project/build.properties
+COPY project/build.properties project/plugins.sbt project/
 RUN chmod 0755 sbt && ./sbt update
 
 COPY src/main src/main

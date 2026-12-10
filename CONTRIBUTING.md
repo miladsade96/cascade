@@ -2,12 +2,25 @@
 
 Thanks for helping me improve Cascade.
 
-Please run `sbt test` before opening a pull request. If your change touches the Kafka protocol, I also need:
+Please run `sbt test` before opening a pull request. CI also runs `clean coverage test coverageReport`, requires at least 84% statement and 69% branch coverage, and archives the HTML, XML, and Cobertura reports. I treat those numbers as regression floors, not a reason to write assertion-free tests for uncovered lines.
+
+Before sending a protocol, release, client, or build change, I also run:
+
+```bash
+node --test scripts/*.test.mjs
+node scripts/validate-release-metadata.mjs
+node scripts/validate-api-matrix.mjs
+node scripts/validate-client-matrices.mjs
+```
+
+If your change touches the Kafka protocol, I also need:
 
 1. The matching change in `Compatibility.supported`.
 2. A codec test for each new version and flexible tagged-field boundary.
 3. A raw-socket integration test that checks framing and correlation IDs.
 4. An end-to-end test with an independent Kafka client, when that client exposes the API.
+
+The root README table is generated from the reviewed `compatibility/api-matrix.json` contract. I do not edit one without updating the other and passing the drift validator.
 
 I don't want Cascade to advertise compatibility that it can't prove. Before adding a protocol version, make sure every request and response field matches the Apache Kafka grammar. Please keep requests ordered inside each TCP connection and keep offset assignment serialized inside each partition.
 

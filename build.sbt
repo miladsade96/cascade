@@ -17,6 +17,13 @@ lazy val root = (project in file("."))
     Test / fork := true,
     Test / parallelExecution := false,
     Test / javaOptions += "-Dorg.slf4j.simpleLogger.defaultLogLevel=warn",
+    coverageHighlighting := true,
+    coverageOutputCobertura := true,
+    coverageOutputHTML := true,
+    coverageOutputXML := true,
+    coverageMinimumStmtTotal := 84.0,
+    coverageMinimumBranchTotal := 69.0,
+    coverageFailOnMinimum := true,
     scalacOptions ++= Seq(
       "-deprecation",
       "-feature",

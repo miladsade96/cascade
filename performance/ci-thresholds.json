@@ -1,0 +1,18 @@
+{
+  "profile": "ci-smoke",
+  "workload": {
+    "records": 50000,
+    "payload_bytes": 512,
+    "partitions": 4,
+    "producers": 2,
+    "consumers": 2,
+    "compression": "lz4",
+    "flush_policy": "periodic"
+  },
+  "thresholds": {
+    "minimum_produce_records_per_second": 5000,
+    "minimum_consume_records_per_second": 5000,
+    "maximum_acknowledgement_ms": 30000,
+    "maximum_peak_heap_mebibytes": 2048
+  }
+}

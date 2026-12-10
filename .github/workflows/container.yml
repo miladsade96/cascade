@@ -71,6 +71,21 @@ jobs:
       - name: Test fail-closed image security policy
         run: node --test scripts/qualify-image-security.test.mjs
 
+      - name: Validate reviewed repository contracts
+        run: |
+          node --test scripts/*.test.mjs
+          node scripts/validate-release-metadata.mjs --git-ref "$GITHUB_REF"
+          node scripts/validate-api-matrix.mjs
+          node scripts/validate-client-matrices.mjs
+
+      - name: Verify byte-reproducible runtime staging
+        run: |
+          chmod 0755 sbt
+          ./sbt clean stage
+          cp -a target/docker-stage /tmp/cascade-stage-first
+          ./sbt clean stage
+          node scripts/verify-reproducible-stage.mjs /tmp/cascade-stage-first target/docker-stage
+
       - name: Qualify bounded cross-owner coordinator publication
         run: >-
           ./sbt "testOnly cascade.coordinator.CoordinatorDeltaBatcherSuite
