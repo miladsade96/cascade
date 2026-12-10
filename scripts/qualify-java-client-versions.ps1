@@ -48,6 +48,7 @@ $runId = [Guid]::NewGuid().ToString('N')
 $containerName = "cascade-java-matrix-$runId"
 $volumeName = "cascade-java-matrix-data-$runId"
 $mavenCacheName = "cascade-java-matrix-m2-$runId"
+$mavenWorkName = "cascade-java-matrix-work-$runId"
 $javaProject = [IO.Path]::GetFullPath((Join-Path $repository 'compatibility/java'))
 $bootstrap = "host.docker.internal:$hostPort"
 $startedAt = [DateTimeOffset]::UtcNow
@@ -57,6 +58,13 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Could not create the Java client matrix volume.' }
     & docker volume create --label 'cascade.qualification=java-client-matrix' $mavenCacheName | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Could not create the Java client matrix dependency-cache volume.' }
+    & docker volume create --label 'cascade.qualification=java-client-matrix' $mavenWorkName | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Could not create the Java client matrix work volume.' }
+    & docker run --rm --pull never `
+        --mount "type=bind,source=$javaProject,target=/source,readonly" `
+        --mount "type=volume,source=$mavenWorkName,target=/work" `
+        $MavenImage sh -ceu 'cp -R /source/. /work/'
+    if ($LASTEXITCODE -ne 0) { throw 'Could not initialize the writable Java client matrix workspace.' }
     & docker run --detach --init --name $containerName --read-only --cap-drop ALL `
         --security-opt no-new-privileges:true --memory 2g `
         --tmpfs '/tmp:size=64m,mode=1777,nosuid,nodev,noexec' `
@@ -80,7 +88,7 @@ try {
         $resolved = $false
         for ($attempt = 1; $attempt -le $DependencyAttempts; $attempt++) {
             & docker run --rm --pull never `
-                --mount "type=bind,source=$javaProject,target=/work,readonly" --workdir /work `
+                --mount "type=volume,source=$mavenWorkName,target=/work" --workdir /work `
                 --mount "type=volume,source=$mavenCacheName,target=/root/.m2" `
                 $MavenImage mvn -q -B -ntp "-Dkafka.version=$version" dependency:go-offline
             if ($LASTEXITCODE -eq 0) {
@@ -100,7 +108,7 @@ try {
     foreach ($version in $versions) {
         $topic = "java-client-$($version.Replace('.', '-'))"
         & docker run --rm --pull never --add-host 'host.docker.internal:host-gateway' `
-            --mount "type=bind,source=$javaProject,target=/work,readonly" --workdir /work `
+            --mount "type=volume,source=$mavenWorkName,target=/work" --workdir /work `
             --mount "type=volume,source=$mavenCacheName,target=/root/.m2" `
             $MavenImage mvn -q -o -B -ntp "-Dkafka.version=$version" `
             "-Dexec.args=$bootstrap $topic $version" compile exec:java
@@ -132,4 +140,5 @@ finally {
     & docker rm --force $containerName 2>$null | Out-Null
     & docker volume rm --force $volumeName 2>$null | Out-Null
     & docker volume rm --force $mavenCacheName 2>$null | Out-Null
+    & docker volume rm --force $mavenWorkName 2>$null | Out-Null
 }

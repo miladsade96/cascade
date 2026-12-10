@@ -2,6 +2,7 @@
 param(
     [string]$Java,
     [string]$JdkImage = 'eclipse-temurin:21-jdk-jammy@sha256:ce5767b7222312d42395f5bab033cd91f09e44032a2f21bdfd7b5b912dbe1e77',
+    [string]$GoImage = 'golang@sha256:65d5c09dbab15c96ac2601955ba8041a92bebc1ccba60a5a4ddb92565566ce45',
     [string]$GoProxy = 'https://proxy.golang.org,direct',
     [string]$BrokerImage,
     [string]$ExpectedVersion,
@@ -71,9 +72,9 @@ try {
     & docker run --rm --network "container:$containerName" --mount "type=bind,source=$repository/compatibility/python,target=/work,readonly" python:3.13-slim sh -c 'pip install --disable-pip-version-check --target /tmp/client -r /work/requirements.txt && PYTHONPATH=/tmp/client python /work/smoke.py staged-python'
     Assert-ClientExit 'Python smoke'
     if ([string]::IsNullOrWhiteSpace($GoExecutable)) {
-        & docker run --rm --network "container:$containerName" --env "GOPROXY=$GoProxy" --mount "type=bind,source=$repository/compatibility/go,target=/work,readonly" --workdir /work golang:1.25 go run .
+        & docker run --rm --network "container:$containerName" --env "GOPROXY=$GoProxy" --mount "type=bind,source=$repository/compatibility/go,target=/work,readonly" --workdir /work $GoImage go run .
     } else {
-        & docker run --rm --network "container:$containerName" --mount "type=bind,source=$GoExecutable,target=/client/smoke,readonly" golang:1.25 /client/smoke
+        & docker run --rm --network "container:$containerName" --mount "type=bind,source=$GoExecutable,target=/client/smoke,readonly" $GoImage /client/smoke
     }
     Assert-ClientExit 'Go smoke'
     & docker run --rm --network "container:$containerName" --tmpfs /work:rw,exec,nosuid,nodev --mount "type=bind,source=$repository/compatibility/dotnet/CascadeCompatibility.csproj,target=/work/CascadeCompatibility.csproj,readonly" --mount "type=bind,source=$repository/compatibility/dotnet/Program.cs,target=/work/Program.cs,readonly" --workdir /work mcr.microsoft.com/dotnet/sdk:8.0 dotnet run --configuration Release
