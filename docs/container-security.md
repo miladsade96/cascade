@@ -14,7 +14,7 @@ Scanning the image's existing attestation avoids downloading a second Java packa
 
 ```bash
 node --test scripts/qualify-image-security.test.mjs
-node scripts/qualify-image-security.mjs miladsade96/cascade:1.16.0 1.16.0 artifacts/security-unique-run
+node scripts/qualify-image-security.mjs miladsade96/cascade:1.17.0 1.17.0 artifacts/security-unique-run
 ```
 
 The evidence directory must not already exist. `result.json` is written only after a successful scan and records the image/index digest, runtime manifest, release version, scanner version, scan time, and zero findings. The directory also preserves the image archive, SPDX inventory, full SARIF report, and scanner log. A failed attempt cannot reuse a previous passing report.
@@ -34,6 +34,10 @@ The first 1.16.0 candidate scan correctly blocked release on `CVE-2026-107891` i
 The exact published index is `sha256:85c727ab007c3f5fbb10f0f616e27f76e5fbbea989ea90caeacc88942be30883`; its runtime manifest is `sha256:48bd895fdb578510f823bc93d26b89c084fe6c4970f110ebe69495d05726d76e`. Docker Hub reports no vulnerabilities for this tag. The same image passes the five-language matrix, Kafka Java clients 3.9.1 through 4.3.1, the adjacent 1.15.0-to-1.16.0 rolling campaign, and exact external-object-store recovery. A later advisory can block the same immutable bytes again.
 
 Docker tags 1.12.0 through 1.15.0 retain the older vulnerable musl `1.2.6-r2`. Because Docker Hub does not expose a per-tag deprecation field and these tags are immutable, I preserve them for history and upgrade testing, mark them unsupported in the version-controlled Docker Hub Overview, and direct deployments to 1.16.0.
+
+## 1.17.0 candidate status
+
+I build `miladsade96/cascade:1.17.0` from the reviewed 1.17.0 source and keep it local until the same fail-closed gate produces fresh image-ID-bound evidence. I do not reuse the 1.16.0 result or describe the candidate as published merely because its functional tests pass.
 
 The [1.3.1 release](releases/1.3.1.md) passed this gate and an additional scan of its immutable Docker Hub reference on 2026-09-04: zero findings, with no exceptions. Its 32 gate regression tests include scanner failures, every severity, incomplete reports/inventories and image-identity mismatches.
 

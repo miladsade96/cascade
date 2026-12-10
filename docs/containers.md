@@ -21,13 +21,13 @@ The default operations listener stays on `127.0.0.1` inside the container. Docke
 
 ## Pull and run one broker
 
-The current source, deployment, and published Docker Hub version is `miladsade96/cascade:1.16.0` for `linux/amd64`. Its immutable index digest is `sha256:85c727ab007c3f5fbb10f0f616e27f76e5fbbea989ea90caeacc88942be30883`, and its runtime manifest digest is `sha256:48bd895fdb578510f823bc93d26b89c084fe6c4970f110ebe69495d05726d76e`. The exact registry image passes runtime, client, adjacent-release, external-object-store restore, and zero-finding security gates. I do not retag older releases or move `latest` implicitly.
+The current source and deployment candidate is `miladsade96/cascade:1.17.0` for `linux/amd64`. The latest published Docker Hub release remains `miladsade96/cascade:1.16.0` at immutable index digest `sha256:85c727ab007c3f5fbb10f0f616e27f76e5fbbea989ea90caeacc88942be30883`, with runtime manifest `sha256:48bd895fdb578510f823bc93d26b89c084fe6c4970f110ebe69495d05726d76e`. I keep the 1.17.0 tag local until its exact image passes every release gate; I do not retag older releases or move `latest` implicitly.
 
 Release 1.3.0 includes [shard-object storage](shard-storage.md), [bounded offset batching](offset-batching.md), and [cached coordinator snapshots](coordinator-snapshots.md). To reproduce an image I check out its recorded build revision and retain the Dockerfile's pinned base digests. This image does not by itself qualify every older published-image upgrade boundary.
 
 `deploy/VERSION` records that deployment pin separately from the source `VERSION`. Tests permit a different pin only for `-SNAPSHOT` development; a release must align both files, the manifests, and the documented image commands.
 
-For 1.16.0 I use `scripts/qualify-staged-clients.ps1 -BrokerImage miladsade96/cascade:1.16.0 -ExpectedVersion 1.16.0` to test the actual minimal image, with all five pinned clients and Java restart recovery. I also run the five-release Java client matrix and the 1.15.0-to-1.16.0 adjacent-image campaign. These gates check the image's own user, entry point, JVM configuration, health probe, durable volumes, mixed-image quorum, and idempotent retries rather than substituting a JDK runtime. `scripts/qualify-image-runtime.ps1` covers TLS/SASL, secure-peer, all-codec compaction, magic-v2 CRC regression tests, producer/transaction recovery, and replicated cleanup while `/tmp` remains `noexec`.
+For 1.17.0 I use `scripts/qualify-staged-clients.ps1 -BrokerImage miladsade96/cascade:1.17.0 -ExpectedVersion 1.17.0` to test the actual minimal candidate image, with all five pinned clients and Java restart recovery. I also run the five-release Java client matrix and the 1.16.0-to-1.17.0 adjacent-image campaign. These gates check the image's own user, entry point, JVM configuration, health probe, durable volumes, mixed-image quorum, and idempotent retries rather than substituting a JDK runtime. `scripts/qualify-image-runtime.ps1` covers TLS/SASL, secure-peer, all-codec compaction, magic-v2 CRC regression tests, producer/transaction recovery, and replicated cleanup while `/tmp` remains `noexec`.
 
 The 1.3.0 release passed its functional tests, but its original vulnerability scan failed. A subsequent scan found 21 vulnerabilities in its Debian 12 libc/OpenSSL packages. The 1.3.1 patch changes the base and adds the [fail-closed security gate](container-security.md); functional success is no longer sufficient for publication. Its qualified image reports 33.5 MB; local and published-registry scans returned zero findings on 2026-09-04, with the complete 446-test suite, five client languages, TLS/SASL and restart checks passing. Exact evidence and limitations are in the [1.3.1 notes](releases/1.3.1.md). Historical sizes and test counts are retained in each release's own notes.
 
@@ -36,9 +36,9 @@ I mark `1.12.0`, `1.13.0`, `1.14.0`, and `1.15.0` as deprecated because Docker S
 I retain the older 1.2.0 image's size, ID, and client checks only in its [historical qualification report](performance/2026-09-02-incremental-coordinator.md); those numbers are not measurements of 1.3.0.
 
 ```bash
-docker build --build-arg VERSION=1.16.0 --tag miladsade96/cascade:1.16.0 .
+docker build --build-arg VERSION=1.17.0 --tag miladsade96/cascade:1.17.0 .
 # After I publish the qualified immutable image:
-docker pull miladsade96/cascade:1.16.0
+docker pull miladsade96/cascade:1.17.0
 docker volume create cascade-data
 docker run --detach \
   --name cascade \
@@ -51,7 +51,7 @@ docker run --detach \
   --memory 4g \
   --publish 9092:9092 \
   --mount type=volume,source=cascade-data,target=/var/lib/cascade \
-  miladsade96/cascade:1.16.0 \
+  miladsade96/cascade:1.17.0 \
   --host 0.0.0.0 \
   --port 9092 \
   --advertised-host localhost \
@@ -172,20 +172,20 @@ set -euo pipefail
 docker login --username YOUR_DOCKERHUB_USERNAME
 docker buildx build \
   --platform linux/amd64 \
-  --build-arg VERSION=1.16.0 \
+  --build-arg VERSION=1.17.0 \
   --build-arg REVISION=GIT_COMMIT_SHA \
-  --tag YOUR_DOCKERHUB_USERNAME/cascade:1.16.0 \
+  --tag YOUR_DOCKERHUB_USERNAME/cascade:1.17.0 \
   --provenance=mode=max \
   --sbom=true \
   --load \
   .
 # Complete runtime/client/cluster qualification before this release gate.
-expected="$(docker image inspect --format '{{.Id}}' YOUR_DOCKERHUB_USERNAME/cascade:1.16.0)"
-node scripts/qualify-image-security.mjs "$expected" 1.16.0 artifacts/security-new-run
+expected="$(docker image inspect --format '{{.Id}}' YOUR_DOCKERHUB_USERNAME/cascade:1.17.0)"
+node scripts/qualify-image-security.mjs "$expected" 1.17.0 artifacts/security-new-run
 # Fail if the version tag moved away from the successfully scanned image.
-test "$(docker image inspect --format '{{.Id}}' YOUR_DOCKERHUB_USERNAME/cascade:1.16.0)" = "$expected"
-docker push YOUR_DOCKERHUB_USERNAME/cascade:1.16.0
-actual="$(docker buildx imagetools inspect YOUR_DOCKERHUB_USERNAME/cascade:1.16.0 --format '{{json .Manifest}}' | jq -r .digest)"
+test "$(docker image inspect --format '{{.Id}}' YOUR_DOCKERHUB_USERNAME/cascade:1.17.0)" = "$expected"
+docker push YOUR_DOCKERHUB_USERNAME/cascade:1.17.0
+actual="$(docker buildx imagetools inspect YOUR_DOCKERHUB_USERNAME/cascade:1.17.0 --format '{{json .Manifest}}' | jq -r .digest)"
 test "$actual" = "$expected"
 ```
 

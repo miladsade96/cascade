@@ -114,10 +114,10 @@ For the release-image external-store drill I run:
 $env:JAVA_HOME='C:\Program Files\Eclipse Adoptium\jdk-21.0.11.10-hotspot'
 $env:PATH="$env:JAVA_HOME\bin;$env:PATH"
 .\scripts\qualify-off-cluster-restore.ps1 `
-  -BrokerImage miladsade96/cascade:1.16.0 `
-  -ExpectedVersion 1.16.0 `
+  -BrokerImage miladsade96/cascade:1.17.0 `
+  -ExpectedVersion 1.17.0 `
   -Records 250 `
-  -Report artifacts/off-cluster-restore-1.16.0.json
+  -Report artifacts/off-cluster-restore-1.17.0.json
 ```
 
 The runner stops the broker cleanly, creates and verifies a checksummed backup, uploads it to a digest-pinned S3-compatible MinIO service outside the broker cluster, and verifies the remote manifest. It then deletes both the original broker-data volume and the local staging volume, downloads into a new staging volume, verifies again, restores into a new data volume, waits for broker readiness, and compares every record, offset, ledger checksum, and committed group offset.

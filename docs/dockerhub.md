@@ -6,6 +6,8 @@ I build Cascade in pure Scala 3 as a Kafka-wire-compatible streaming broker. Exi
 
 `miladsade96/cascade:1.16.0` is published for **Linux/amd64** at immutable index digest `sha256:85c727ab007c3f5fbb10f0f616e27f76e5fbbea989ea90caeacc88942be30883`. Docker Hub reports **no vulnerabilities** for this tag. The image contains patched musl `1.2.6-r6`, a minimized Java 21 runtime, and the complete 1.16.0 broker.
 
+The current source candidate is `miladsade96/cascade:1.17.0`. I keep that tag local and do not present it here as supported or published until its exact image passes runtime, compatibility, rolling, recovery, and fresh zero-finding security gates.
+
 I use a minimal Alpine/musl filesystem without glibc or OpenSSL, a module-limited Java 21 runtime, UID/GID 65532, and a built-in readiness probe. TLS is supplied by Java. The image has no shell. Data belongs in `/var/lib/cascade`; Kafka listens on port 9092 and operations defaults to loopback port 9404.
 
 ```bash
