@@ -16,7 +16,7 @@ The current release is `1.16.0`. The source, deployment manifests, compatibility
 
 | Capability | Implemented evidence |
 | --- | --- |
-| Kafka wire protocol | Explicit API/version contract, malformed-frame fuzzing, and five external client languages |
+| Kafka wire protocol | Canonical 40-API/version contract, malformed-frame fuzzing, and five external client languages |
 | Persistent storage | Segmented magic-v2 logs, indexes, checksums, crash-tail repair, retention, and compaction |
 | Delivery semantics | Idempotent producers, sequence recovery, transactions, transactional offsets, and `read_committed` |
 | Distributed operation | ISR replication, committed high watermarks, leader failover, controller election, and reassignment |
@@ -25,7 +25,7 @@ The current release is `1.16.0`. The source, deployment manifests, compatibility
 | Resource isolation | Connection/request admission and exact cluster-wide per-principal quotas with idle-capacity reclamation |
 | Operations | Prometheus, health/readiness, structured events, backup/restore, Docker, and Kubernetes |
 
-The latest complete source qualification passed **696/696** unit, integration, Kafka-client, fault, security, storage, backup, soak-harness, rolling-gate, and end-to-end tests in **191 seconds**. The authenticated RF=3 smoke also exercised transactions, exact replay, distributed quotas, tenant ACLs, consumer rebalancing, controller churn, live TLS rotation, and full-cluster restart with zero mismatches. The real 1.15.0-to-1.16.0 image campaign preserved **1,200/1,200** exact records and their committed offset through rollback, **2,000 measured idempotent retries**, leader replacement, compatible downgrade, and a full-cluster restart. The exact published 1.16.0 digest passes Kafka Java clients 3.9.1 through 4.3.1, and its external-object-store restore recovered 250/250 records and committed offset 250 with zero observed record loss. The latest ten-million-record regression verified **10,000,000/10,000,000** records. These are development-machine results with documented boundaries, not claims of universal production capacity or completion of the 72-hour or independent-host gates.
+The latest complete source qualification passed **701/701** unit, integration, Kafka-client, fault, security, storage, backup, soak-harness, rolling-gate, and end-to-end tests in **247 seconds** under coverage instrumentation. It measured **86.04% statement** and **71.74% branch coverage**, above the enforced 84%/69% floors. The authenticated RF=3 smoke also exercised transactions, exact replay, distributed quotas, tenant ACLs, consumer rebalancing, controller churn, live TLS rotation, and full-cluster restart with zero mismatches. The real 1.15.0-to-1.16.0 image campaign preserved **1,200/1,200** exact records and their committed offset through rollback, **2,000 measured idempotent retries**, leader replacement, compatible downgrade, and a full-cluster restart. The exact published 1.16.0 digest passes Kafka Java clients 3.9.1 through 4.3.1, and its external-object-store restore recovered 250/250 records and committed offset 250 with zero observed record loss. The latest ten-million-record regression verified **10,000,000/10,000,000** records. These are development-machine results with documented boundaries, not claims of universal production capacity or completion of the 72-hour or independent-host gates.
 
 > [!IMPORTANT]
 > Cascade is not yet a production replacement for Apache Kafka. The [production-readiness checklist](docs/production-readiness.md) keeps the remaining multi-day, physical-device, future cross-version-image, and dedicated-host gates explicit.
@@ -113,46 +113,62 @@ This 2026-09-19 candidate run used one Docker Desktop host, so it proves the bro
 
 Cascade advertises only versions it implements and tests. It does not pretend to support the entire Kafka surface.
 
+<!-- API_MATRIX_START -->
 | API | Key | Versions | Coverage |
 | --- | ---: | ---: | --- |
-| Produce | 0 | 3-12 | `acks` 0/1/all, flexible schemas, idempotence, transaction V2 enrollment |
-| Fetch | 1 | 6 | High watermark, last stable offset, `read_committed` |
+| Produce | 0 | 3-12 | acks 0/1/all, flexible schemas, idempotence, transaction V2 enrollment |
+| Fetch | 1 | 6 | High watermark, last stable offset, read_committed |
 | ListOffsets | 2 | 2 | Earliest/latest offsets |
-| Metadata | 3 | 4 | Broker/topic/partition discovery |
+| Metadata | 3 | 4-12 | Legacy and flexible broker/topic/partition discovery |
 | OffsetCommit | 8 | 5-10 | Classic and modern member fencing, flexible schemas |
 | OffsetFetch | 9 | 4-10 | Requested/all and multi-group acknowledged reads |
 | FindCoordinator | 10 | 2 | Group and transaction routing |
-| JoinGroup / Heartbeat / LeaveGroup / SyncGroup | 11-14 | 5 / 3 / 2 / 3 | Classic group lifecycle |
-| DescribeGroups / ListGroups | 15-16 | 0-4 / 0-5 | Acknowledged group administration |
-| SaslHandshake / SaslAuthenticate | 17 / 36 | 1 | PLAIN, SCRAM-256/512, OAUTHBEARER |
+| JoinGroup | 11 | 5 | Classic group join |
+| Heartbeat | 12 | 3 | Classic group liveness |
+| LeaveGroup | 13 | 2 | Classic group departure |
+| SyncGroup | 14 | 3 | Classic group assignment |
+| DescribeGroups | 15 | 0-4 | Acknowledged group administration |
+| ListGroups | 16 | 0-5 | Acknowledged group administration |
+| SaslHandshake | 17 | 1 | PLAIN, SCRAM-256/512, OAUTHBEARER negotiation |
 | ApiVersions | 18 | 0-4 | Legacy and flexible response schemas |
 | CreateTopics | 19 | 2 | Quorum-committed topic creation |
 | InitProducerId | 22 | 0-5 | Durable IDs, retries, and fencing |
 | AddPartitionsToTxn | 24 | 0-5 | Enrollment and verify-only admission |
-| AddOffsetsToTxn / EndTxn / TxnOffsetCommit | 25 / 26 / 28 | 0-4 / 0-5 / 0-5 | Transactional offsets, V2 epoch bumps, and retry-stable outcomes |
-| DescribeAcls / CreateAcls / DeleteAcls | 29-31 | 1 | Kafka ACL administration |
+| AddOffsetsToTxn | 25 | 0-4 | Transactional group enrollment |
+| EndTxn | 26 | 0-5 | V2 epoch bumps and retry-stable outcomes |
+| TxnOffsetCommit | 28 | 0-5 | Transactional offsets and stale-member fencing |
+| DescribeAcls | 29 | 1 | Kafka ACL administration |
+| CreateAcls | 30 | 1 | Kafka ACL administration |
+| DeleteAcls | 31 | 1 | Kafka ACL administration |
 | DescribeConfigs | 32 | 2 | Non-sensitive broker/topic configuration |
+| SaslAuthenticate | 36 | 1 | PLAIN, SCRAM-256/512, OAUTHBEARER exchange |
 | DeleteGroups | 42 | 0-2 | Empty-group and offset deletion |
 | IncrementalAlterConfigs | 44 | 0 | Topic retention/cleanup changes |
-| Alter/ListPartitionReassignments | 45-46 | 0 | Online replica movement |
+| AlterPartitionReassignments | 45 | 0 | Online replica movement |
+| ListPartitionReassignments | 46 | 0 | Online replica movement inspection |
 | OffsetDelete | 47 | 0 | Protected selected-offset deletion |
 | DescribeQuorum | 55 | 0-2 | Controller epoch, voters, endpoints |
+| DescribeCluster | 60 | 0-2 | Cluster identity, controller, brokers, fencing, authorized operations |
 | DescribeProducers | 61 | 0 | Producer state inspection |
-| DescribeTransactions / ListTransactions | 65-66 | 0 / 0-2 | Transaction administration |
-| ConsumerGroupHeartbeat / Describe | 68-69 | 0-1 | Modern group protocol and assignment |
-| AddRaftVoter / RemoveRaftVoter | 80-81 | 0-1 / 0 | Durable joint-consensus membership |
+| DescribeTransactions | 65 | 0 | Transaction administration |
+| ListTransactions | 66 | 0-2 | Transaction administration and filters |
+| ConsumerGroupHeartbeat | 68 | 0-1 | Modern group protocol and assignment |
+| ConsumerGroupDescribe | 69 | 0-1 | Modern group administration |
+| AddRaftVoter | 80 | 0-1 | Durable joint-consensus admission |
+| RemoveRaftVoter | 81 | 0 | Durable joint-consensus removal |
+<!-- API_MATRIX_END -->
 
-### Tested client matrix
+### Client compatibility matrix
 
 | Client | Produce | Consume | Admin | Groups/offsets | Transactions/security |
 | --- | :---: | :---: | :---: | :---: | :---: |
-| Apache Kafka Java 4.3.1 | ✅ | ✅ | ✅ | ✅ | ✅ |
-| KafkaJS 2.2.4 | ✅ | ✅ | ✅ | ✅ | Not in external smoke |
-| confluent-kafka Python 2.15.0 | ✅ | ✅ | ✅ | Assigned consumer | Not in external smoke |
-| franz-go 1.21.0 | ✅ | ✅ | ✅ | ✅ | Not in external smoke |
-| Confluent.Kafka .NET 2.15.0 | ✅ | ✅ | ✅ | ✅ | Not in external smoke |
+| Apache Kafka Java 3.9.1, 4.0.0, 4.1.1, 4.2.0, 4.3.1 | ✅ | ✅ | ✅ | ✅ | Newest client covers the complete suite |
+| KafkaJS 2.2.3, 2.2.4 | ✅ | ✅ | ✅ | ✅ | Not in external smoke |
+| confluent-kafka Python 2.14.0, 2.15.0, 2.16.2 | ✅ | ✅ | ✅ | Assigned consumer | Not in external smoke |
+| franz-go 1.20.4, 1.21.7, 1.22.3 | ✅ | ✅ | ✅ | ✅ | Not in external smoke |
+| Confluent.Kafka .NET 2.14.2, 2.15.1, 2.16.0 | ✅ | ✅ | ✅ | ✅ | Not in external smoke |
 
-The [external client matrix](compatibility/README.md) explains exactly what each check does. “Not in external smoke” means I have not marked that cell as supported evidence; it is not converted into a checkmark based on assumption.
+The [external client matrix](compatibility/README.md) explains exactly what each check does. CI archives one fail-closed 11-row non-Java evidence file, while the container qualification runs the independent five-release Java matrix against the built image. “Not in external smoke” means I have not marked that cell as supported evidence; it is not converted into a checkmark based on assumption.
 
 ## Storage engine
 
