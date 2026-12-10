@@ -37,7 +37,9 @@ Docker tags 1.12.0 through 1.15.0 retain the older vulnerable musl `1.2.6-r2`. B
 
 ## 1.17.0 candidate status
 
-I build `miladsade96/cascade:1.17.0` from the reviewed 1.17.0 source and keep it local until the same fail-closed gate produces fresh image-ID-bound evidence. I do not reuse the 1.16.0 result or describe the candidate as published merely because its functional tests pass.
+I built `miladsade96/cascade:1.17.0` from revision `528709ee4a6b9dc8c2e7999e4501192dfeb836f5`. The local image ID is `sha256:c9e2938e8bebd074bf4ca9ea1f048317d7804338134d590f612d578a9c1e260d`. Its non-root/runtime, packaged security, five-language, five-Java-version, adjacent-image, restart, and object-store recovery gates passed.
+
+The 2026-12-10 zero-finding attempt stopped before scanning because Docker Scout was not authenticated. The evidence directory contains the exact OCI archive, its SPDX attestation, and the scanner log, but no SARIF or `result.json`; that is a blocked gate, not a clean result. I keep the image local and release-blocked until an authenticated fresh scan of this exact image ID reports zero findings. I do not reuse the 1.16.0 result or describe the candidate as published merely because its functional tests pass.
 
 The [1.3.1 release](releases/1.3.1.md) passed this gate and an additional scan of its immutable Docker Hub reference on 2026-09-04: zero findings, with no exceptions. Its 32 gate regression tests include scanner failures, every severity, incomplete reports/inventories and image-identity mismatches.
 
