@@ -7,7 +7,7 @@ import java.time.Duration
 import java.util.{Collections, Properties}
 import java.util.concurrent.TimeUnit
 import org.apache.kafka.clients.admin.{Admin, AdminClientConfig, NewTopic}
-import org.apache.kafka.clients.consumer.{ConsumerConfig, KafkaConsumer, OffsetAndMetadata}
+import org.apache.kafka.clients.consumer.{CloseOptions, ConsumerConfig, KafkaConsumer, OffsetAndMetadata}
 import org.apache.kafka.clients.producer.{KafkaProducer, ProducerConfig, ProducerRecord}
 import org.apache.kafka.common.TopicPartition
 import org.apache.kafka.common.serialization.{ByteArrayDeserializer, ByteArraySerializer}
@@ -75,7 +75,7 @@ object DisasterRecoveryLedger:
       val committed = consumer.committed(Collections.singleton(partition), Duration.ofSeconds(10)).get(partition)
       require(committed != null, "the restored consumer-group offset is missing")
       require(committed.offset() == count.toLong, s"restored committed offset ${committed.offset()} != $count")
-    finally consumer.close(Duration.ofSeconds(5))
+    finally consumer.close(CloseOptions.timeout(Duration.ofSeconds(5)))
 
     println(
       s"CASCADE_DR_RESULT {\"mode\":\"verify\",\"records\":$count,\"last_offset\":${count - 1L}," +
@@ -111,7 +111,7 @@ object DisasterRecoveryLedger:
       require(unexpected.isEmpty, s"received ${unexpected.size()} records beyond the acknowledged ledger")
       if commit then consumer.commitSync(Map(partition -> OffsetAndMetadata(count.toLong)).asJava, Duration.ofSeconds(10))
       hex(digest.digest())
-    finally consumer.close(Duration.ofSeconds(5))
+    finally consumer.close(CloseOptions.timeout(Duration.ofSeconds(5)))
 
   private[qualification] def checksumFor(count: Int): String =
     require(count >= 0, "record count cannot be negative")

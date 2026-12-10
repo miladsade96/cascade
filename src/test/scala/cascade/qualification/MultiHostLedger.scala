@@ -7,7 +7,7 @@ import java.time.Duration
 import java.util.{Collections, Properties}
 import java.util.concurrent.TimeUnit
 import org.apache.kafka.clients.admin.{Admin, AdminClientConfig, NewTopic}
-import org.apache.kafka.clients.consumer.{ConsumerConfig, KafkaConsumer, OffsetAndMetadata}
+import org.apache.kafka.clients.consumer.{CloseOptions, ConsumerConfig, KafkaConsumer, OffsetAndMetadata}
 import org.apache.kafka.clients.producer.{KafkaProducer, ProducerConfig, ProducerRecord}
 import org.apache.kafka.common.TopicPartition
 import org.apache.kafka.common.serialization.{ByteArrayDeserializer, ByteArraySerializer}
@@ -123,7 +123,7 @@ object MultiHostLedger:
       require(next == count, s"expected $count records but received $next")
       require(consumer.poll(Duration.ofSeconds(1)).records(partition).isEmpty, "records exist beyond the expected ledger")
       consumer.commitSync(Map(partition -> OffsetAndMetadata(count.toLong)).asJava, Duration.ofSeconds(10))
-    finally consumer.close(Duration.ofSeconds(5))
+    finally consumer.close(CloseOptions.timeout(Duration.ofSeconds(5)))
     val checksum = hex(digest.digest())
     require(checksum == checksumFor(count), "multi-host ledger checksum mismatch")
     println(

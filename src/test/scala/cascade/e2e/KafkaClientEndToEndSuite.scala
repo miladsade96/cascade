@@ -84,7 +84,7 @@ final class KafkaClientEndToEndSuite extends FunSuite:
       try
         admin.createTopics(java.util.List.of(NewTopic(topicPartition.topic(), 2, 1.toShort))).all().get()
 
-        val listings = admin.listConsumerGroups().all().get(10, TimeUnit.SECONDS).asScala
+        val listings = admin.listGroups().all().get(10, TimeUnit.SECONDS).asScala
         assert(!listings.exists(_.groupId() == groupId))
 
         val groupedConsumer = KafkaConsumer[Array[Byte], Array[Byte]](
@@ -103,16 +103,16 @@ final class KafkaClientEndToEndSuite extends FunSuite:
         assertEquals(offsets.get(topicPartition), null)
         assertEquals(offsets.get(retainedPartition).offset(), 2L)
 
-        val managedListings = admin.listConsumerGroups().all().get(10, TimeUnit.SECONDS).asScala
+        val managedListings = admin.listGroups().all().get(10, TimeUnit.SECONDS).asScala
         assert(managedListings.exists(_.groupId() == groupId))
 
         val description = admin.describeConsumerGroups(java.util.List.of(groupId)).all().get(10, TimeUnit.SECONDS).get(groupId)
         assertEquals(description.groupId(), groupId)
-        assertEquals(description.state().toString, "Empty")
+        assertEquals(description.groupState().toString, "Empty")
         assertEquals(description.members().size(), 0)
 
         admin.deleteConsumerGroups(java.util.List.of(groupId)).all().get(10, TimeUnit.SECONDS)
-        val afterDelete = admin.listConsumerGroups().all().get(10, TimeUnit.SECONDS).asScala
+        val afterDelete = admin.listGroups().all().get(10, TimeUnit.SECONDS).asScala
         assert(!afterDelete.exists(_.groupId() == groupId))
       finally admin.close(Duration.ofSeconds(5))
     finally
@@ -178,7 +178,7 @@ final class KafkaClientEndToEndSuite extends FunSuite:
         secondBroker.start()
         val admin = Admin.create(adminProperties(secondBroker.bootstrapServers))
         try
-          val listings = admin.listConsumerGroups().all().get(10, TimeUnit.SECONDS).asScala
+          val listings = admin.listGroups().all().get(10, TimeUnit.SECONDS).asScala
           assert(!listings.exists(_.groupId() == groupId))
         finally admin.close(Duration.ofSeconds(5))
 
@@ -701,7 +701,7 @@ final class KafkaClientEndToEndSuite extends FunSuite:
         consumer.subscribe(java.util.List.of("group-failover-events"))
         assertEquals(pollValues(consumer, expected = 10), (0 until 10).map(index => s"before-$index").toVector)
         consumer.commitSync()
-        assert(admin.listConsumerGroups().all().get(10, TimeUnit.SECONDS).asScala.exists(_.groupId() == "failover-workers"))
+        assert(admin.listGroups().all().get(10, TimeUnit.SECONDS).asScala.exists(_.groupId() == "failover-workers"))
         assertEquals(
           admin.describeConsumerGroups(java.util.List.of("failover-workers")).all().get(10, TimeUnit.SECONDS)
             .get("failover-workers").groupId(),

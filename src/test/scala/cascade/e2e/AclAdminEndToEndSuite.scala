@@ -120,7 +120,7 @@ final class AclAdminEndToEndSuite extends FunSuite:
 
       val bobAdmin = Admin.create(clientProperties(broker, "bob", "group-reader-password"))
       try
-        val visible = bobAdmin.listConsumerGroups().all().get(10, TimeUnit.SECONDS).asScala.map(_.groupId()).toSet
+        val visible = bobAdmin.listGroups().all().get(10, TimeUnit.SECONDS).asScala.map(_.groupId()).toSet
         assertEquals(visible, Set("visible-group", "describe-only-group"))
 
         val described = bobAdmin.describeConsumerGroups(java.util.List.of("visible-group")).all().get(10, TimeUnit.SECONDS)
